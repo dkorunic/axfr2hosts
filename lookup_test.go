@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -334,7 +335,14 @@ func TestLookupCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // already canceled before the call
 
-	got, err := lookup(ctx, "canceled.example.invalid.", dns.TypeA, r)
+	const name = "canceled.example.invalid."
+
+	got, err := lookup(ctx, name, dns.TypeA, r)
+
+	// lookup returned without waiting, but its closure is still running and reads
+	// *resolverTimeout; join the in-flight call (same key format as lookup) so it
+	// cannot race with the next test's write to that flag.
+	_, _, _ = lookupGroup.Do(strconv.Itoa(int(dns.TypeA))+name, func() (any, error) { return nil, nil })
 
 	if errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("lookup() on a canceled context returned DeadlineExceeded, want Canceled or empty result")

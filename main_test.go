@@ -515,14 +515,27 @@ func TestCLIProfileFlags(t *testing.T) {
 func TestCLIProfileUnwritablePath(t *testing.T) {
 	zoneFile := testZoneFile(t)
 
-	res := runCLI(t, "-cpu_profile", "/nonexistent-dir/cpu.prof", zoneFile+"=example.com")
+	for _, tc := range []struct {
+		flag, want string
+	}{
+		{"-cpu_profile", "creating CPU profile"},
+		{"-mem_profile", "create memory profile"},
+	} {
+		t.Run(tc.flag, func(t *testing.T) {
+			res := runCLI(t, tc.flag, "/nonexistent-dir/x.prof", zoneFile+"=example.com")
 
-	if !strings.Contains(res.stderr, "CPU profile") {
-		t.Errorf("stderr = %q, want a CPU-profile diagnostic", res.stderr)
-	}
+			if !strings.Contains(res.stderr, tc.want) {
+				t.Errorf("stderr = %q, want %q", res.stderr, tc.want)
+			}
 
-	if len(hostLines(res.stdout)) != 3 {
-		t.Errorf("a failed profile lost the hosts output: %v", hostLines(res.stdout))
+			if res.code != 0 {
+				t.Errorf("exit code = %d, want 0: profiling must not fail the run", res.code)
+			}
+
+			if len(hostLines(res.stdout)) != 3 {
+				t.Errorf("a failed profile lost the hosts output: %v", hostLines(res.stdout))
+			}
+		})
 	}
 }
 
